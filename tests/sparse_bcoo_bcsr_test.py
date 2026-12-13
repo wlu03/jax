@@ -1287,6 +1287,24 @@ class BCOOTest(sptu.SparseTestCase):
     self.assertArraysEqual(x.todense(), y2.todense())
     self.assertEqual(y2.nse, x.nse)
 
+  @jtu.sample_product(batch_sizes=[(0, 1), (1, 0)])
+  def test_bcoo_sum_duplicates_empty_batch(self, batch_sizes):
+    data_size, index_size = batch_sizes
+    indices = jnp.zeros((index_size, 2, 1), dtype=jnp.int32)
+    data = jnp.ones((data_size, 2))
+
+    def deduplicate(data):
+      x = sparse.BCOO((data, indices), shape=(0, 3))
+      return x.sum_duplicates(nse=2, remove_zeros=False).data
+
+    x = sparse.BCOO((data, indices), shape=(0, 3))
+    self.assertEqual(jax.jit(lambda x: x.sort_indices())(x).data.shape, (0, 2))
+    self.assertArraysEqual(x.sum_duplicates().todense(), x.todense())
+    self.assertEqual(deduplicate(data).shape, (0, 2))
+    self.assertEqual(jax.jit(deduplicate)(data).shape, (0, 2))
+    _, tangent = jax.jvp(deduplicate, (data,), (data,))
+    self.assertEqual(tangent.shape, (0, 2))
+
   def test_bcoo_sum_duplicates_padding(self):
     # Regression test for https://github.com/jax-ml/jax/issues/8163
     size = 3

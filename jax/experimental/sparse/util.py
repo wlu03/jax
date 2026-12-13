@@ -62,8 +62,11 @@ def broadcasting_vmap(fun, in_axes=0, out_axes=0):
   def batched_fun(*args):
     args_flat, in_tree  = tree_util.tree_flatten(args)
     in_axes_flat = flatten_axes("vmap in_axes", in_tree, in_axes, kws=False)
-    size = max(arg.shape[i] for arg, i in safe_zip(args_flat, in_axes_flat) if i is not None)
-    if size > 1:
+    # A singleton axis can broadcast to an empty axis, so max(0, 1) is wrong.
+    sizes = (arg.shape[i] for arg, i in safe_zip(args_flat, in_axes_flat)
+             if i is not None)
+    size = next((s for s in sizes if s != 1), 1)
+    if size != 1:
       if any(i is not None and arg.shape[i] not in (1, size)
              for arg, i in safe_zip(args_flat, in_axes_flat)):
         raise ValueError("broadcasting_vmap: mismatched input shapes")

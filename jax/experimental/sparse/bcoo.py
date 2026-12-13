@@ -1340,9 +1340,11 @@ def _bcoo_sort_indices_abstract_eval(data, indices, *, spinfo):
   props = _validate_bcoo(data, indices, spinfo.shape)
   if props.n_sparse == 0:
     return data, indices
+  batch_shape = lax.broadcast_shapes(indices.shape[:props.n_batch],
+                                     data.shape[:props.n_batch])
   data_out = core.ShapedArray(
-    (*map(max, indices.shape[:props.n_batch], data.shape[:props.n_batch]),
-     props.nse, *data.shape[props.n_batch + 1:]), data.dtype, weak_type=data.weak_type)
+      (*batch_shape, props.nse, *data.shape[props.n_batch + 1:]),
+      data.dtype, weak_type=data.weak_type)
   return data_out, indices
 
 def _bcoo_sort_indices_batching_rule(batched_args, batch_dims, *, spinfo):
@@ -1418,12 +1420,14 @@ def _bcoo_sum_duplicates_impl(data, indices, *, spinfo, nse):
   indices_out, mapping, nse_batched = _unique_indices(
     indices, shape=spinfo.shape, return_inverse=True, return_true_size=True)
   if nse is None:
-    nse = 1 if props.n_sparse == 0 else nse_batched.max()
+    nse = 1 if props.n_sparse == 0 else nse_batched.max(initial=0)
   indices_out = _adjust_indices_nse(indices_out, nse=nse, shape=spinfo.shape)
   if props.n_sparse == 0:
     data = data.sum(props.n_batch, keepdims=True, dtype=data.dtype)
-  data_out = jnp.zeros((*map(max, indices.shape[:props.n_batch], data.shape[:props.n_batch]),
-                        nse, *data.shape[props.n_batch + 1:]), dtype=data.dtype)
+  batch_shape = lax.broadcast_shapes(indices.shape[:props.n_batch],
+                                     data.shape[:props.n_batch])
+  data_out = jnp.zeros((*batch_shape, nse, *data.shape[props.n_batch + 1:]),
+                       dtype=data.dtype)
   permute = lambda d_out, m, d: d_out.at[m].add(d, mode='drop')
   permute = nfold_vmap(permute, props.n_batch)
   data_out = permute(data_out, mapping, data)
@@ -1509,9 +1513,11 @@ def _bcoo_sum_duplicates_abstract_eval(data, indices, *, spinfo, nse):
   props = _validate_bcoo(data, indices, spinfo.shape)
   indices_out = core.ShapedArray((*indices.shape[:props.n_batch], nse, props.n_sparse),
                                   dtype=indices.dtype, weak_type=indices.weak_type)
+  batch_shape = lax.broadcast_shapes(indices.shape[:props.n_batch],
+                                     data.shape[:props.n_batch])
   data_out = core.ShapedArray(
-    (*map(max, indices.shape[:props.n_batch], data.shape[:props.n_batch]),
-     nse, *data.shape[props.n_batch + 1:]), data.dtype, weak_type=data.weak_type)
+      (*batch_shape, nse, *data.shape[props.n_batch + 1:]),
+      data.dtype, weak_type=data.weak_type)
   return data_out, indices_out
 
 def _bcoo_sum_duplicates_batching_rule(batched_args, batch_dims, *, spinfo, nse):
@@ -1544,8 +1550,10 @@ def _bcoo_sum_duplicates_jvp(primals, tangents, *, spinfo, nse):
   if props.n_sparse == 0:
     data = data.sum(props.n_batch, keepdims=True, dtype=data.dtype)
     data_dot = data_dot.sum(props.n_batch, keepdims=True, dtype=data_dot.dtype)
-  data_out = jnp.zeros((*map(max, indices.shape[:props.n_batch], data.shape[:props.n_batch]),
-                        nse, *data.shape[props.n_batch + 1:]), dtype=data.dtype)
+  batch_shape = lax.broadcast_shapes(indices.shape[:props.n_batch],
+                                     data.shape[:props.n_batch])
+  data_out = jnp.zeros((*batch_shape, nse, *data.shape[props.n_batch + 1:]),
+                       dtype=data.dtype)
   data_dot_out = data_out
   # This check is because scatter-add on zero-sized arrays has poorly defined
   # semantics; see https://github.com/jax-ml/jax/issues/13656.
