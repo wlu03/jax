@@ -423,6 +423,16 @@ class LaxScipySpecialFunctionsTest(jtu.JaxTestCase):
     self._CheckAgainstNumpy(scipy_op, lax_op, args_maker, atol=0, rtol=1E-5)
     self._CompileAndCheck(lax_op, args_maker, atol=0, rtol=1E-5)
 
+  @jtu.run_on_devices("cpu", "gpu")
+  def testBernoulliFloat64Accuracy(self):
+    # Regression test for #43577. Truncating the zeta series at 49 loses
+    # precision for small even indices.
+    expected = np.array([-1/30, 1/42, -1/30, 5/66, -691/2730, 7/6,
+                         -3617/510, 43867/798, -174611/330], dtype=np.float64)
+    with jax.enable_x64():
+      self.assertAllClose(lsp_special.bernoulli(20)[4::2], expected,
+                          atol=0, rtol=1e-14)
+
   @parameterized.parameters(
       ([-1, -1, 5, 5], [0, 2, -1, 7], False),
       ([0, 0], [0, 4], True),

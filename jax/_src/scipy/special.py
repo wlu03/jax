@@ -4462,7 +4462,6 @@ def bernoulli(n: int) -> Array:
     ``bernoulli`` generates numbers using the :math:`B_n^-` convention,
     such that :math:`B_1=-1/2`.
   """
-  # Generate Bernoulli numbers using the Chowla and Hartung algorithm.
   n = core.concrete_or_error(operator.index, n, "Argument n of bernoulli")
   if n < 0:
     raise ValueError("n must be a non-negative integer.")
@@ -4471,10 +4470,9 @@ def bernoulli(n: int) -> Array:
     return b3[:n + 1]
   bn = jnp.zeros(n + 1).at[:3].set(b3)
   m = jnp.arange(4, n + 1, 2, dtype=bn.dtype)
-  q1 = (1. / np.pi ** 2) * jnp.cumprod(-(m - 1) * m / 4 / np.pi ** 2)
-  k = jnp.arange(2, 50, dtype=bn.dtype)  # Choose 50 because 2 ** -50 < 1E-15
-  q2 = jnp.sum(k[:, None] ** -m[None, :], axis=0)
-  return bn.at[4::2].set(q1 * (1 + q2))
+  # For even m, B_m = (-1)^(m/2+1) * 2 m! / (2 pi)^m * zeta(m, 1).
+  factor = (1. / np.pi ** 2) * jnp.cumprod(-(m - 1) * m / 4 / np.pi ** 2)
+  return bn.at[4::2].set(factor * zeta(m, 1.))
 
 
 @custom_derivatives.custom_jvp
